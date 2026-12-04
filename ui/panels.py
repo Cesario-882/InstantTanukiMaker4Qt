@@ -359,6 +359,53 @@ class ImageAppendPanel(QWidget):
         except OSError:
             return 0
 
+    def _refresh_empty_state(self, path_folder=None):
+        if path_folder is not None and path_folder != const.FOLDER_MATERIAL:
+            self.thumb_stack.setCurrentWidget(self.panel_thumb)
+            return
+        if self._root_entry_count() == 0:
+            self.thumb_stack.setCurrentWidget(self.empty_hint)
+        else:
+            self.thumb_stack.setCurrentWidget(self.panel_thumb)
+
+    def exceeded_display_limit(self, path_folder) -> bool:
+        """检查文件夹内直接子项数量是否超过限制（快速扫描）"""
+        counter = 0
+        for _ in path_folder.iterdir():
+            counter += 1
+            if counter > self.FILES_DISPLAY_LIMIT:
+                return True
+        return False
+
+    def on_select_btn(self, path_folder):
+        def inner():
+            if hasattr(self, 'panel_thumb') and self.panel_thumb:
+                self.thumb_stack.removeWidget(self.panel_thumb)
+                self.panel_thumb.deleteLater()
+            self.panel_thumb = ThumbnailPanel(self, path_folder, self.on_dialog)
+            self.thumb_stack.insertWidget(0, self.panel_thumb)
+            self.thumb_stack.setCurrentIndex(0)
+            self._refresh_empty_state(path_folder)
+        return inner
+
+    def on_select_thumb(self, data):
+        path = data.get('path')
+        if path and path.is_dir() and self.exceeded_display_limit(path):
+            qtlib.post_info(self.window(),
+                            _("選択したフォルダ直下の画像が多すぎます!\n500件以下になるよう減らしてください!"),
+                            _("読込件数オーバー"),
+                            QMessageBox.Icon.Warning)
+            self._refresh_empty_state(path)
+            return
+
+        if hasattr(self, 'panel_thumb') and self.panel_thumb:
+            self.thumb_stack.removeWidget(self.panel_thumb)
+            self.panel_thumb.deleteLater()
+        self.panel_thumb = ThumbnailPanel(self, path, self.on_dialog)
+        self.thumb_stack.insertWidget(0, self.panel_thumb)
+        self.thumb_stack.setCurrentIndex(0)
+        self._refresh_empty_state(path)
+
     def on_import(self):
         wildcard = ";;".join([f"{ext.upper().replace('.', '')} files (*{ext})" for ext in const.SUFFIXES_IMAGE])
         path_image = qtlib.select_file(self, _("取り込みたい画像を選択してください。"), wildcard)
