@@ -196,7 +196,6 @@
   ".tzstを展開してMaterialフォルダと添加フォルダに反映します。": "Extract .tzst and apply to Material and Add folders.",
   "素材庫の書き出し": "Export Library",
   "素材がありません": "No materials",
-  "取り込む": "Import",
   "素材庫を書き出し中": "Exporting Library",
   "素材庫の書き出しに失敗しました…": "Failed to export library…",
   "素材庫の書き出し失敗": "Library Export Failed",
