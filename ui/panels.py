@@ -22,8 +22,9 @@ from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel,
     QListWidget, QListWidgetItem, QGroupBox, QTabWidget, QMessageBox,
     QCheckBox, QSpinBox, QRadioButton, QComboBox, QTableWidget, QTableWidgetItem,
+    QStackedWidget,
 )
-from PySide6.QtCore import Qt, QSize, QThreadPool, Slot
+from PySide6.QtCore import Qt, QSize, QThreadPool, Slot, Signal
 from PySide6.QtGui import QIcon, QPixmap
 
 import const
@@ -216,6 +217,7 @@ class ImageAppendPanel(QWidget):
         const.ImageType.ACCESSORY, const.ImageType.FREE
     ]
     FILES_DISPLAY_LIMIT = 500
+    requestImportArchive = Signal()
 
     def __init__(self, parent, caption, path_init=None, on_dialog=False):
         super().__init__(parent)
@@ -257,43 +259,105 @@ class ImageAppendPanel(QWidget):
         btn_layout.addLayout(import_layout)
         layout.addLayout(btn_layout)
 
+        self.thumb_stack = QStackedWidget()
+        self.empty_hint = self._build_empty_hint()
+        self.thumb_stack.addWidget(self.panel_thumb)   # index 0
+        self.thumb_stack.addWidget(self.empty_hint)    # index 1
+
         self.thumb_layout = QVBoxLayout()
-        self.thumb_layout.addWidget(self.panel_thumb)
+        self.thumb_layout.addWidget(self.thumb_stack)
         layout.addLayout(self.thumb_layout)
 
         main_layout = QVBoxLayout(self)
         main_layout.addWidget(group)
 
         signals.select.connect(self.on_select_thumb)
+        self._refresh_empty_state(const.FOLDER_MATERIAL)
+
+    def _build_empty_hint(self) -> QWidget:
+        hint = QWidget()
+        v = QVBoxLayout(hint)
+        v.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        v.setSpacing(8)
+
+        icon = QLabel("📦")
+        icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        icon.setStyleSheet("font-size: 48px;")
+        v.addWidget(icon)
+
+        text = QLabel(_("素材がありません"))
+        text.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        text.setStyleSheet("font-size: 14px; color: #888;")
+        v.addWidget(text)
+
+        btn = QPushButton(_("素材庫を読み込む (.tzst)"))
+        btn.setFixedWidth(140)
+        btn.setFixedHeight(30)
+        btn.clicked.connect(self.requestImportArchive.emit)
+        v.addWidget(btn, alignment=Qt.AlignmentFlag.AlignCenter)
+
+        return hint
+
+    def _root_entry_count(self) -> int:
+        root = const.FOLDER_MATERIAL
+        try:
+            return sum(
+                1 for p in root.iterdir()
+                if not p.name.startswith(".")
+                and p.name.lower() != ".gitkeep"
+                and (p.is_dir() or p.suffix.lower() in const.SUFFIXES_IMAGE)
+            )
+        except OSError:
+            return 0
+
+    def _refresh_empty_state(self, path_folder=None):
+        # 非根目录一律显示网格，即使为空
+        if path_folder is not None and path_folder != const.FOLDER_MATERIAL:
+            self.thumb_stack.setCurrentWidget(self.panel_thumb)
+            return
+        if self._root_entry_count() == 0:
+            self.thumb_stack.setCurrentWidget(self.empty_hint)
+        else:
+            self.thumb_stack.setCurrentWidget(self.panel_thumb)
 
     def on_select_btn(self, path_folder):
         def inner():
             if hasattr(self, 'panel_thumb') and self.panel_thumb:
-                self.thumb_layout.removeWidget(self.panel_thumb)
+                self.thumb_stack.removeWidget(self.panel_thumb)
                 self.panel_thumb.deleteLater()
             self.panel_thumb = ThumbnailPanel(self, path_folder, self.on_dialog)
-            self.thumb_layout.addWidget(self.panel_thumb)
+            self.thumb_stack.insertWidget(0, self.panel_thumb)
+            self.thumb_stack.setCurrentIndex(0)
+            self._refresh_empty_state(path_folder)
         return inner
 
     def on_select_thumb(self, data):
         path = data.get('path')
         if path and path.is_dir() and self.exceeded_display_limit(path):
             qtlib.post_info(self.window(), _("選択したフォルダ直下の画像が多すぎます!\n500件以下になるよう減らしてください!"), _("読込件数オーバー"), QMessageBox.Icon.Warning)
+            self._refresh_empty_state(path)
             return
 
         if hasattr(self, 'panel_thumb') and self.panel_thumb:
-            self.thumb_layout.removeWidget(self.panel_thumb)
+            self.thumb_stack.removeWidget(self.panel_thumb)
             self.panel_thumb.deleteLater()
         self.panel_thumb = ThumbnailPanel(self, path, self.on_dialog)
-        self.thumb_layout.addWidget(self.panel_thumb)
+        self.thumb_stack.insertWidget(0, self.panel_thumb)
+        self.thumb_stack.setCurrentIndex(0)
+        self._refresh_empty_state(path)
 
-    def exceeded_display_limit(self, path_folder):
-        counter = 0
-        for _ in path_folder.iterdir():
-            counter += 1
-            if counter > self.FILES_DISPLAY_LIMIT:
-                return True
-        return False
+    def _root_entry_count(self) -> int:
+        root = const.FOLDER_MATERIAL
+        try:
+            return sum(
+                1 for p in root.iterdir()
+                if not p.name.startswith(".")
+                and p.name != ".gitkeep"
+                and p.is_file()                          # 只计文件，不计目录
+                and p.suffix.lower() in const.SUFFIXES_IMAGE  # 且必须是图片
+            )
+        except OSError:
+            return 0
 
     def on_import(self):
         wildcard = ";;".join([f"{ext.upper().replace('.', '')} files (*{ext})" for ext in const.SUFFIXES_IMAGE])

@@ -125,6 +125,7 @@ class MainWindow(QMainWindow):
         signals.start_progress.connect(self.on_start_progress)
         signals.end_progress.connect(self.on_end_progress)
         signals.play.connect(self.on_play)
+        self.panel_append.requestImportArchive.connect(self.menu_bar.on_import_archive)
 
     def dragEnterEvent(self, event: QDragEnterEvent):
         if event.mimeData().hasUrls():
