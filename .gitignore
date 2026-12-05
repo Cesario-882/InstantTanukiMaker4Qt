@@ -25,6 +25,9 @@ ENV/
 .DS_Store
 Thumbs.db
 
+# KDE 文件夹标签/Folder tag
+.directory
+
 # 素材/Assets
 Material/**/*
 !Material/**/
@@ -34,5 +37,6 @@ Material/**/*
 !添加/**/
 !添加/**/.gitkeep
 
-# only_src 目录/dir
+# 专门目录/dir
 only_src/
+Documents/
